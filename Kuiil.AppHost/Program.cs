@@ -4,7 +4,7 @@ var postgres = builder.AddPostgres("kuiil-postgres")
     .WithDataVolume("kuiil-postgres-data")
     .AddDatabase("kuiil", "kuiil");
 
-builder.AddProject<Projects.Kuiil_Books>("kuiil-books")
+var booksApi = builder.AddProject<Projects.Kuiil_Books>("kuiil-books")
     .WithReference(postgres)
     .WaitFor(postgres);
 
@@ -13,6 +13,8 @@ var vectorDB = builder.AddQdrant("vectordb")
 
 builder.AddProject<Projects.Kuiil_UI>("kuiil-ui")
     .WithReference(vectorDB)
-    .WaitFor(vectorDB);
+    .WithReference(booksApi)
+    .WaitFor(vectorDB)
+    .WaitFor(booksApi);
 
 await builder.Build().RunAsync();
