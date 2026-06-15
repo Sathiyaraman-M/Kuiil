@@ -26,6 +26,11 @@ else if (Message.Role == ChatRole.Assistant)
                 <div class="assistant-message-text">
                     <assistant-message markdown="@text"></assistant-message>
 
+                    @foreach (var book in books)
+                    {
+                        <BookCard Book="@book" />
+                    }
+
                     @foreach (var citation in citations ?? [])
                     {
                         <ChatCitation File="@citation.File" PageNumber="@citation.Page" Quote="@citation.Quote" />
@@ -57,8 +62,11 @@ else if (Message.Role == ChatRole.Assistant)
 @code {
     private static readonly ConditionalWeakTable<ChatMessage, ChatMessageItem> SubscribersLookup = new();
     private static readonly Regex CitationRegex = new(@"<citation filename='(?<file>[^']*)' page_number='(?<page>\d*)'>(?<quote>.*?)</citation>", RegexOptions.NonBacktracking);
+    private static readonly Regex BookRegex = new(@"<book id=""(?<id>[^""]*)"" title=""(?<title>[^""]*)"" authors=""(?<authors>[^""]*)"" year=""(?<year>\d+)""></book>", RegexOptions.NonBacktracking);
 
     private List<(string File, int? Page, string Quote)>? citations;
+
+    private List<Book> books = [];
 
     [Parameter, EditorRequired]
     public required ChatMessage Message { get; set; }
@@ -72,6 +80,8 @@ else if (Message.Role == ChatRole.Assistant)
 
         if (!InProgress && Message.Role == ChatRole.Assistant && Message.Text is { Length: > 0 } text)
         {
+            Console.WriteLine(text);
+            ParseBook(text);
             ParseCitations(text);
         }
     }
@@ -90,5 +100,21 @@ else if (Message.Role == ChatRole.Assistant)
         citations = matches.Any()
             ? matches.Select(m => (m.Groups["file"].Value, int.TryParse(m.Groups["page"].Value, out var page) ? page : (int?)null, m.Groups["quote"].Value)).ToList()
             : null;
+    }
+
+    private void ParseBook(string text)
+    {
+        var matches = BookRegex.Matches(text);
+        books = matches.Any()
+            ? matches.Select(m => 
+                new Book
+                {
+                    Id = Guid.Parse(m.Groups["id"].Value),
+                    Title = m.Groups["title"].Value,
+                    Author = m.Groups["authors"].Value.Split(',').ToList(),
+                    Year = int.TryParse(m.Groups["year"].Value, out var year) ? year : 0
+                })
+                .ToList()
+            : [];
     }
 }

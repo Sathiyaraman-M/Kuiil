@@ -1,0 +1,16 @@
+{
+  "name": "kuiil.ui",
+  "version": "1.0.0",
+  "scripts": {
+    "css:build": "npx @tailwindcss/cli -i ./wwwroot/site.css -o ./wwwroot/styles.css --minify"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "tailwindcss": "^4.1.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.7"
+  }
+}

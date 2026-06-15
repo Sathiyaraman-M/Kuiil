@@ -1,8 +1,9 @@
 ﻿@page "/"
 @using System.ComponentModel
+@using Microsoft.SemanticKernel.ChatCompletion
 @inject IChatClient ChatClient
 @inject NavigationManager Nav
-@inject SemanticSearch Search
+@inject BooksHttpClient BooksClient
 @implements IDisposable
 
 <PageTitle>Chat</PageTitle>
@@ -11,33 +12,29 @@
 
 <ChatMessageList Messages="@messages" InProgressMessage="@currentResponseMessage">
     <NoMessagesContent>
-        <div>To get started, try asking about these example documents. You can replace these with your own data and replace this message.</div>
-        <ChatCitation File="Example_Emergency_Survival_Kit.pdf"/>
-        <ChatCitation File="Example_GPS_Watch.pdf"/>
+        <div>To get started, try asking to fetch all the books in the system.</div>
     </NoMessagesContent>
 </ChatMessageList>
 
 <div class="chat-container">
     <ChatSuggestions OnSelected="@AddUserMessageAsync" @ref="@chatSuggestions" />
     <ChatInput OnSend="@AddUserMessageAsync" @ref="@chatInput" />
-    <SurveyPrompt /> @* Remove this line to eliminate the template survey message *@
 </div>
 
 @code {
     private const string SystemPrompt = @"
-        You are an assistant who answers questions about information you retrieve.
-        Do not answer questions about anything else.
+        You are a friendly assistant that helps manage book records. 
+        You can create, read, update, or delete books based on user requests. 
+        You have been given tools to perform corresponding operations, so use them to perform these operations.  
+        
         Use only simple markdown to format your responses.
-
-        Use the search tool to find relevant information. When you do this, end your
-        reply with citations in the special XML format:
-
-        <citation filename='string' page_number='number'>exact quote here</citation>
-
-        Always include the citation in your response if there are results.
-
-        The quote must be max 5 words, taken word-for-word from the search result, and is the basis for why the citation is relevant.
-        Don't refer to the presence of citations; just emit these tags right at the end, with no surrounding text.
+        When you use the Tools, include the relevant book data at end of the reply using XML tags. 
+        
+        If the request is unclear or cannot be fulfilled, explain the issue to the user. 
+        If you need more details to perform the action, request them from the user.
+        Politely decline requests not related to book management, even if you can answer them.
+        
+        Again, just emit the Book tags right at the end, with no surrounding text.
         ";
 
     private readonly ChatOptions chatOptions = new();
@@ -50,36 +47,42 @@
     protected override void OnInitialized()
     {
         messages.Add(new(ChatRole.System, SystemPrompt));
-        chatOptions.Tools = [AIFunctionFactory.Create(SearchAsync)];
+        chatOptions.Tools = [
+            AIFunctionFactory.Create(GetAllBooksAsync),
+            AIFunctionFactory.Create(CreateBookAsync),
+            AIFunctionFactory.Create(UpdateBookAsync),
+            AIFunctionFactory.Create(DeleteBookAsync)
+        ];
     }
 
     private async Task AddUserMessageAsync(ChatMessage userMessage)
     {
         CancelAnyCurrentResponse();
 
-        // Add the user message to the conversation
         messages.Add(userMessage);
         chatSuggestions?.Clear();
         await chatInput!.FocusAsync();
 
-        // Display a new response from the IChatClient, streaming responses
-        // aren't supported because Ollama will not support both streaming and using Tools
         currentResponseCancellation = new();
-        var response = await ChatClient.GetResponseAsync(messages, chatOptions, currentResponseCancellation.Token);
+        
+        currentResponseMessage = new ChatMessage(ChatRole.Assistant, []);
+        messages.Add(currentResponseMessage);
+        await InvokeAsync(StateHasChanged);
+        
+        var streamingResponse = ChatClient.GetStreamingResponseAsync(messages, chatOptions, currentResponseCancellation.Token);
+        
+        await foreach(var update in streamingResponse)
+        {
+            currentResponseMessage.Contents.Add(new TextContent(update.Text));
+            await InvokeAsync(StateHasChanged);
+        }
 
-        // Store responses in the conversation, and begin getting suggestions
-        messages.AddMessages(response);
         chatSuggestions?.Update(messages);
+        currentResponseMessage = null;
     }
 
     private void CancelAnyCurrentResponse()
     {
-        // If a response was cancelled while streaming, include it in the conversation so it's not lost
-        if (currentResponseMessage is not null)
-        {
-            messages.Add(currentResponseMessage);
-        }
-
         currentResponseCancellation?.Cancel();
         currentResponseMessage = null;
     }
@@ -93,15 +96,90 @@
         await chatInput!.FocusAsync();
     }
 
-    [Description("Searches for information using a phrase or keyword")]
-    private async Task<IEnumerable<string>> SearchAsync(
-        [Description("The phrase to search for.")] string searchPhrase,
-        [Description("If possible, specify the filename to search that file only. If not provided or empty, the search includes all files.")] string? filenameFilter = null)
+    [Description("Retrieves all the books in the system")]
+    private async Task<string> GetAllBooksAsync() 
     {
         await InvokeAsync(StateHasChanged);
-        var results = await Search.SearchAsync(searchPhrase, filenameFilter, maxResults: 5);
-        return results.Select(result =>
-            $"<result filename=\"{result.DocumentId}\" page_number=\"{result.PageNumber}\">{result.Text}</result>");
+        try
+        {
+            var books = await BooksClient.GetAllBooksAsync();
+            return string.Join('\n', books.Select(x => x.ToXmlString()));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return $"<message>Failed to fetch the books. Exception: {ex.Message}</message>";
+        }
+    }
+
+    [Description("Create a new Book in the system")]
+    private async Task<string> CreateBookAsync(
+        [Description("Name of the book to be created")] string title, 
+        [Description("A comma-separated list of author names of the book to be created")] string authors, 
+        [Description("Year of the book published")] string year)
+    {
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var book = new Book
+            {
+                Id = Guid.NewGuid(),
+                Title = title,
+                Author = authors.Split(',').ToList(),
+                Year = int.Parse(year)
+            };
+            await BooksClient.CreateBookAsync(book);
+            return book.ToXmlString();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return $"<message>Failed to create the book. Exception: {ex.Message}</message>";
+        }
+    }
+
+    [Description("Update existing book in the system with updated metadata")]
+    private async Task<string> UpdateBookAsync(
+        [Description("ID of the book to be updated")] string bookId, 
+        [Description("Updated name of the book")] string title, 
+        [Description("A updated comma-separated list of author names of the book")] string authors, 
+        [Description("Updated Year of the book published")] string year)
+    {
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var book = new Book
+            {
+                Id = Guid.Parse(bookId),
+                Title = title,
+                Author = authors.Split(',').ToList(),
+                Year = int.Parse(year)
+            };
+            await BooksClient.UpdateBookAsync(book);
+            return book.ToXmlString();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return $"<message>Failed to update the book. Exception: {ex.Message}</message>";
+        }
+    }
+
+    [Description("Delete the Book with specified Book ID from the system")]
+    private async Task<string> DeleteBookAsync(string bookId)
+    {
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var bookIdGuid = Guid.Parse(bookId);
+            await BooksClient.DeleteBookAsync(bookIdGuid);
+            return $"<message>Book with {bookIdGuid} is deleted successfully.</message>";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return $"<message>Failed to delete the book. Exception: {ex.Message}</message>";
+        }
     }
 
     public void Dispose()
