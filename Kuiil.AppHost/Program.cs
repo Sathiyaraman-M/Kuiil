@@ -1,6 +1,7 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
 var postgres = builder.AddPostgres("kuiil-postgres")
+    .WithImageTag("17.6")
     .WithDataVolume("kuiil-postgres-data")
     .AddDatabase("kuiil", "kuiil");
 

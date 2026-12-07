@@ -2,7 +2,7 @@ using Kuiil.UI.Components;
 using Kuiil.UI.Services;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.VectorData;
-using Microsoft.SemanticKernel.Connectors.Qdrant;
+using CommunityToolkit.VectorData.Qdrant;
 using OllamaSharp;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,7 +20,7 @@ builder.Services.AddChatClient(new OllamaApiClient(ollamaUrl, chatModel))
 builder.Services.AddEmbeddingGenerator(new OllamaApiClient(ollamaUrl, embeddingModel));
 
 builder.AddQdrantClient("vectordb");
-builder.Services.AddSingleton<IVectorStore, QdrantVectorStore>();
+builder.Services.AddQdrantVectorStore();
 
 builder.Services.AddHttpClient<BooksHttpClient>(client => client.BaseAddress = new Uri(booksApiUrl));
 
