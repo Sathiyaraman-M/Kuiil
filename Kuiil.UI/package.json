@@ -8,9 +8,9 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "tailwindcss": "^4.1.7"
+    "tailwindcss": "~4.1.18"
   },
   "devDependencies": {
-    "@tailwindcss/cli": "^4.1.7"
+    "@tailwindcss/cli": "~4.1.18"
   }
 }

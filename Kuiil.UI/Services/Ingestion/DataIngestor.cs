@@ -6,7 +6,7 @@ namespace Kuiil.UI.Services.Ingestion;
 public class DataIngestor(
     ILogger<DataIngestor> logger,
     IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator,
-    IVectorStore vectorStore)
+    VectorStore vectorStore)
 {
     public static async Task IngestDataAsync(IServiceProvider services, IIngestionSource source)
     {
@@ -17,10 +17,10 @@ public class DataIngestor(
 
     public async Task IngestDataAsync(IIngestionSource source)
     {
-        var chunksCollection = vectorStore.GetCollection<Guid, IngestedChunk>("data-kuiil_ui-chunks");
-        var documentsCollection = vectorStore.GetCollection<Guid, IngestedDocument>("data-kuiil_ui-documents");
-        await chunksCollection.CreateCollectionIfNotExistsAsync();
-        await documentsCollection.CreateCollectionIfNotExistsAsync();
+        var chunksCollection = vectorStore.GetCollection<Guid, IngestedChunk>(VectorStoreCollections.Chunks);
+        var documentsCollection = vectorStore.GetCollection<Guid, IngestedDocument>(VectorStoreCollections.Documents);
+        await chunksCollection.EnsureCollectionExistsAsync();
+        await documentsCollection.EnsureCollectionExistsAsync();
 
         var sourceId = source.SourceId;
         var documentsForSource = await documentsCollection.GetAsync(doc => doc.SourceId == sourceId, top: int.MaxValue).ToListAsync();

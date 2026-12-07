@@ -5,18 +5,24 @@ namespace Kuiil.UI.Services;
 
 public class SemanticSearch(
     IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator,
-    IVectorStore vectorStore)
+    VectorStore vectorStore)
 {
     public async Task<IReadOnlyList<IngestedChunk>> SearchAsync(string text, string? documentIdFilter, int maxResults)
     {
         var queryEmbedding = await embeddingGenerator.GenerateVectorAsync(text);
-        var vectorCollection = vectorStore.GetCollection<Guid, IngestedChunk>("data-kuiil_ui-chunks");
+        var vectorCollection = vectorStore.GetCollection<Guid, IngestedChunk>(VectorStoreCollections.Chunks);
 
-        var nearest = vectorCollection.SearchEmbeddingAsync(queryEmbedding, maxResults, new VectorSearchOptions<IngestedChunk>
+        var nearest = vectorCollection.SearchAsync(queryEmbedding, top: maxResults, new VectorSearchOptions<IngestedChunk>
         {
             Filter = documentIdFilter is { Length: > 0 } ? record => record.DocumentId == documentIdFilter : null,
         });
 
-        return await nearest.Select(result => result.Record).ToListAsync();
+        var records = new List<IngestedChunk>();
+        await foreach (var result in nearest)
+        {
+            records.Add(result.Record);
+        }
+
+        return records;
     }
 }

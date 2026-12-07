@@ -4,18 +4,18 @@ namespace Kuiil.UI.Services;
 
 public class IngestedChunk
 {
-    [VectorStoreRecordKey]
+    [VectorStoreKey]
     public required Guid Key { get; set; }
 
-    [VectorStoreRecordData(IsIndexed = true)]
+    [VectorStoreData(IsIndexed = true)]
     public required string DocumentId { get; set; }
 
-    [VectorStoreRecordData]
+    [VectorStoreData]
     public int PageNumber { get; set; }
 
-    [VectorStoreRecordData]
+    [VectorStoreData]
     public required string Text { get; set; }
 
-    [VectorStoreRecordVector(768, DistanceFunction = DistanceFunction.CosineSimilarity)] // 384 is the default vector size for the nomic-embed-text:latest embedding model
+    [VectorStoreVector(768, DistanceFunction = DistanceFunction.CosineSimilarity)] // 384 is the default vector size for the nomic-embed-text:latest embedding model
     public ReadOnlyMemory<float> Vector { get; set; }
 }
